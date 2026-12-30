@@ -7,20 +7,25 @@ capteur de lumière séparément, puis les comparer pour choisir le meilleur.
 
 | Capteur | Ce qu'il donne | État |
 |---|---|---|
-| 4 photorésistances (LDR) nues + 10 kΩ | Une tension qui varie avec la lumière | Tests 1 et 3 |
-| Module LDR bleu (VCC, GND, DO) | Seulement clair ou sombre | Tests 2 et 3 |
-| Carte ronde sous dôme, 4 trous | Inconnu | À identifier avant de la brancher |
+| 4 photorésistances (LDR) nues + 10 kΩ | Une tension qui varie avec la lumière | Tests 1 et 4 |
+| Module LDR bleu (VCC, GND, DO) | Seulement clair ou sombre | Tests 2 et 4 |
+| DFRobot SEN0390, sous dôme | Une valeur de 0 à 200 000 lux, en I2C | Tests 3 et 4 |
 
 ## Câblage
 
-Débrancher l'USB pendant le câblage.
+Débrancher l'USB pendant le câblage. Les fils vifs sont à ajouter, les fils pâles sont déjà en place.
+
+![Montage complet](docs/schemas/complet.svg)
 
 **ESP32.** Le poser sur les rangées 1 à 19 de la breadboard, USB côté rangée 1,
 la ligne de broches `3V3 … 5V` côté `f–j`. Il doit rester des trous libres en
 colonne `j`. Toutes les broches utiles sont de ce côté. Se fier au nom imprimé
 sur la carte, les numéros de rangée ci-dessous sont indicatifs.
+Ne pas utiliser la broche voisine de `5V` comme GND : c'est normalement `CMD`.
 
 **Alimentation**
+
+![Alimentation](docs/schemas/1-alimentation.svg)
 
 | De | Vers |
 |---|---|
@@ -30,6 +35,8 @@ sur la carte, les numéros de rangée ci-dessous sont indicatifs.
 | rail `−` du bas | rail `−` du haut |
 
 **LDR.** Elles restent où elles sont. Une LDR n'a pas de sens de branchement.
+
+![LDR](docs/schemas/2-ldr.svg)
 
 | LDR | Pattes | Vers rail `+` | 10 kΩ vers rail `−` | Fil vers l'ESP32 |
 |---|---|---|---|---|
@@ -41,29 +48,46 @@ sur la carte, les numéros de rangée ci-dessous sont indicatifs.
 LDR1 et LDR2 utilisent les trous `a–d`, LDR3 et LDR4 les trous `g–j` : les deux
 moitiés de la breadboard ne sont pas reliées entre elles.
 
-**Module bleu.** Le piquer dans a23, a24 et a25, puis relier :
+**Module bleu.** Le piquer dans la ligne j, composants tournés vers soi :
 
-| Module | Vers |
+![Module bleu](docs/schemas/3-module.svg)
+
+| Module | Rangée | Vers |
+|---|---|---|
+| DO | j25 | P27 |
+| GND | j24 | rail `−` |
+| VCC | j23 | rail `+` (**3V3, jamais 5V**) |
+
+**SEN0390.** Se fier au nom ou au numéro des broches, pas à la couleur du câble
+([documentation](https://wiki.dfrobot.com/sen0390/)) :
+
+![SEN0390](docs/schemas/4-sen0390.svg)
+
+| SEN0390 | Vers |
 |---|---|
-| VCC | rail `+` (**3V3, jamais 5V**) |
-| GND | rail `−` |
-| DO | P27 |
+| 1 VCC | rail `+` (3V3) |
+| 2 SCL | P26 |
+| 3 SDA | P25 |
+| 4 GND | rail `−` |
+| 5 EN | P14 |
 
 ## Lancer un test
 
 1. Dans l'IDE Arduino, installer « esp32 » d'Espressif Systems (gestionnaire de cartes).
-2. Choisir la carte **NodeMCU-32S** et le port USB.
-3. Ouvrir le fichier `.ino` du test, téléverser, ouvrir le moniteur série à **115200 bauds**.
+2. Installer la bibliothèque **DFRobot_B_LUX_V30B** (gestionnaire de bibliothèques), pour les tests 3 et 4.
+3. Choisir la carte **NodeMCU-32S** et le port USB.
+4. Ouvrir le fichier `.ino` du test, téléverser, ouvrir le moniteur série à **115200 bauds**.
 
 | Test | À faire | Résultat attendu |
 |---|---|---|
 | `tests/01_ldr_nue` | Couvrir chaque LDR avec le doigt, une par une | Seule sa tension baisse |
 | `tests/02_module_ldr` | Tourner le potentiomètre, couvrir puis éclairer la LDR | `DO` change d'état. Noter quelle valeur correspond à « clair » |
-| `tests/03_comparaison` | Suivre le protocole ci-dessous | Des lignes CSV |
+| `tests/03_sen0390` | Approcher puis éloigner une lampe | La valeur en lux monte puis baisse |
+| `tests/04_comparaison` | Suivre le protocole ci-dessous | Des lignes CSV |
 
 ## Protocole de comparaison
 
-Avec `tests/03_comparaison`, taper le nom de chaque condition et ne plus bouger
+Avec `tests/04_comparaison`, taper le nom de chaque condition et ne plus bouger
 pendant 4 secondes. Faire chaque condition 3 fois et copier les lignes dans
 `resultats/mesures.csv`.
 
@@ -84,6 +108,7 @@ Ce qu'il faut comparer :
 - **Sensibilité** : l'écart entre `ambiante`, `lampe_30cm` et `lampe_10cm`.
 - **Stabilité** : `ecart_type`, le plus petit possible.
 - **Ressemblance** : les 4 LDR doivent donner des valeurs proches dans la même lumière, sinon il faudra les étalonner.
+- **Référence** : les tensions des LDR doivent suivre les lux du SEN0390.
 - **Plein soleil** : la colonne `remarque` ne doit pas indiquer `SATURE`.
 
 ## Si la mesure indique SATURE
@@ -100,4 +125,4 @@ Il faut alors une résistance fixe plus petite :
 | 1 kΩ | 65 Ω |
 | 220 Ω | 14 Ω |
 
-Après un changement, modifier `R_FIXE_OHM` dans `03_comparaison.ino`.
+Après un changement, modifier `R_FIXE_OHM` dans `04_comparaison.ino`.
